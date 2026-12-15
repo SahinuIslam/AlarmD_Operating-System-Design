@@ -12,7 +12,7 @@ The optimization at its core: instead of *polling* for due alarms, it keeps them
 
 ## Video
 
-<!-- VIDEO: in the GitHub web editor, drag alarmd-demo.mp4 onto this line, then delete this comment. -->
+▶️ [Watch the 3-minute demo video](alarmd-demo.mp4)
 
 ## Screenshots
 
