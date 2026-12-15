@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alarm engines compared</title>
+<style>
+:root{--bg:#f4f5f8;--panel:#fff;--ink:#16191f;--muted:#667085;--line:#e3e6ec;--grid:#eceff3;--c1:#dc2626;--c2:#d97706;--c3:#2563eb;--c4:#0d9488}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0e1217;--panel:#171c23;--ink:#e8ebf0;--muted:#98a2b3;--line:#2a313b;--grid:#222932;--c1:#f87171;--c2:#fbbf24;--c3:#60a5fa;--c4:#2dd4bf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:18px;margin:0 0 4px}.sub{color:var(--muted)}
+a{color:var(--c3)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;border-top:4px solid var(--col)}
+.card h3{margin:0 0 2px;font-size:15px}
+.card .d{color:var(--muted);font-size:12.5px;margin-bottom:8px;min-height:34px}
+.kv{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
+.kv b{font-size:16px}
+.off{opacity:.45}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.box h2{font-size:14px;margin:0}.box p{margin:2px 0 6px;color:var(--muted);font-size:12.5px}
+canvas{width:100%;height:200px;display:block}
+.how{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Same alarms, four ways of waiting for them</h1>
+  <div class="sub">Every server holds the same pretend alarms and rings the same real ones. Only the way it waits for the next alarm differs.
+  Back to the <a href="/">alarm app</a>.</div>
+  <div class="cards" id="cards"></div>
+  <div class="grid">
+    <div class="box"><h2>Times woken up per second</h2><p>Lower is better: every wake-up costs the OS work, even if nothing is due.</p><canvas id="c_wake"></canvas></div>
+    <div class="box"><h2>CPU used by the waiting logic (% of one core)</h2><p>Lower is better.</p><canvas id="c_cpu"></canvas></div>
+    <div class="box"><h2>Average lateness (microseconds)</h2><p>How long after the exact time the alarm rang. Lower is better.</p><canvas id="c_late"></canvas></div>
+  </div>
+  <div class="how">
+    <b>How to read it.</b> The <b>polling</b> servers ask "is it time yet?" over and over. A short check interval is accurate but burns CPU
+    (and with many alarms each check has to look at all of them); a long interval is cheap but rings late. The <b>sleeping</b> servers keep alarms sorted
+    and ask the operating system to wake them exactly when the earliest one is due, so they get both accuracy and a near-idle CPU.
+  </div>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+const ports=(params.get("ports")||"8091,8092,8093,8094").split(",").map(s=>s.trim()).filter(Boolean);
+const host=location.hostname||"localhost";
+const COLORS=["--c1","--c2","--c3","--c4"];
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const servers=ports.map((p,i)=>({port:p,col:COLORS[i%4],hist:{wake:[],cpu:[],late:[]},prev:null,s:null,ok:false}));
+
+function niceMax(m){if(m<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(m))),f=m/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p;}
+const short=n=>n>=1e6?(n/1e6).toFixed(1)+"M":n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+"k":String(Math.round(n*100)/100);
+function lineChart(c,key){
+  const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;
+  c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);
+  const g=c.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.font="12px system-ui,sans-serif";
+  const L=44,R=8,T=8,B=20,pw=w-L-R,ph=h-T-B;
+  let max=0;servers.forEach(s=>s.hist[key].forEach(v=>{if(v>max)max=v;}));max=niceMax(max);
+  g.strokeStyle=css("--grid");g.fillStyle=css("--muted");g.textAlign="right";
+  for(let i=0;i<=4;i++){const y=T+ph-ph*i/4;g.beginPath();g.moveTo(L,y);g.lineTo(w-R,y);g.stroke();g.fillText(short(max*i/4),L-5,y+4);}
+  g.textAlign="left";g.fillText("60 s ago",L,h-5);g.textAlign="right";g.fillText("now",w-R,h-5);
+  servers.forEach(s=>{
+    const d=s.hist[key];if(d.length<2)return;
+    g.strokeStyle=css(s.col);g.lineWidth=2;g.beginPath();
+    d.forEach((v,i)=>{const x=L+pw-pw*((d.length-1-i)/59),y=T+ph-ph*(v/max);i?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();
+  });
+}
+function describe(s){
+  if(!s)return "";
+  if(s.engine==="naive")return "Polling: wakes every "+s.tick_ms+" ms and checks every alarm.";
+  if(s.engine==="heap")return "Sorted alarms + a thread that sleeps until the earliest one is due.";
+  return "Sorted alarms + one OS timer in the same event loop as the network code.";
+}
+function title(s){
+  if(!s)return "waiting for server…";
+  if(s.engine==="naive")return "Polling every "+s.tick_ms+" ms";
+  if(s.engine==="heap")return "Sleep until next alarm";
+  return "OS timer (timerfd)";
+}
+function render(){
+  $("cards").innerHTML=servers.map(v=>{
+    const s=v.s,l=v.hist;
+    return `<div class="card ${v.ok?"":"off"}" style="--col:${css(v.col)}"><h3>${title(s)}</h3><div class="d">${v.ok?describe(s):"no server on port "+v.port}</div>
+      <div class="kv"><span>alarms waiting</span><b>${s?s.pending.toLocaleString():"-"}</b></div>
+      <div class="kv"><span>wake-ups / s</span><b>${l.wake.length?Math.round(l.wake[l.wake.length-1]).toLocaleString():"-"}</b></div>
+      <div class="kv"><span>CPU of waiting logic</span><b>${l.cpu.length?l.cpu[l.cpu.length-1].toFixed(2)+" %":"-"}</b></div>
+      <div class="kv"><span>average lateness</span><b>${s&&s.lateness.count?(s.lateness.avg_us>=1000?(s.lateness.avg_us/1000).toFixed(1)+" ms":Math.round(s.lateness.avg_us)+" µs"):"-"}</b></div>
+      <div class="kv"><span>slowest ring (p99)</span><b>${s&&s.lateness.count?(s.lateness.p99_us>=1000?(s.lateness.p99_us/1000).toFixed(1)+" ms":s.lateness.p99_us+" µs"):"-"}</b></div></div>`;
+  }).join("");
+  lineChart($("c_wake"),"wake");lineChart($("c_cpu"),"cpu");lineChart($("c_late"),"late");
+}
+async function poll(v){
+  try{
+    const r=await fetch("http://"+host+":"+v.port+"/api/stats",{cache:"no-store"});
+    const s=await r.json(),t=performance.now();v.ok=true;
+    if(v.prev){
+      const dt=(t-v.prev.t)/1000,push=(a,x)=>{a.push(x);if(a.length>60)a.shift();};
+      push(v.hist.wake,(s.wakeups-v.prev.s.wakeups)/dt);
+      push(v.hist.cpu,(s.engine_cpu_s-v.prev.s.engine_cpu_s)/dt*100);
+      push(v.hist.late,s.lateness.avg_us);
+    }
+    v.prev={t,s};v.s=s;
+  }catch(e){v.ok=false;}
+}
+async function loop(){await Promise.all(servers.map(poll));render();}
+setInterval(loop,1000);loop();window.addEventListener("resize",render);
+</script>
+</body>
+</html>

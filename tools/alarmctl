@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""alarmctl - command-line client for alarmd (standard library only).
+
+  alarmctl add "Tea is ready" --in 3m            alarmctl add "Standup" --at 09:30 --every 1d --action say
+  alarmctl list                                  alarmctl cancel ID
+  alarmctl watch                                 (live stream of alarms as they ring)
+  alarmctl stats                                 alarmctl health
+
+Server: --url or $ALARMD_URL (default http://127.0.0.1:8090);  token: --token or $ALARMD_TOKEN
+"""
+import argparse, datetime, json, os, re, sys, urllib.error, urllib.parse, urllib.request
+
+def dur(s):
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(ms|s|m|h|d|w)?", s.strip())
+    if not m: raise argparse.ArgumentTypeError(f"bad duration {s!r} (try 30s, 5m, 2h, 1d)")
+    return float(m.group(1)) * {"ms": .001, None: 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m.group(2)]
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--url", default=os.environ.get("ALARMD_URL", "http://127.0.0.1:8090"))
+    ap.add_argument("--token", default=os.environ.get("ALARMD_TOKEN"))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    a = sub.add_parser("add"); a.add_argument("label"); a.add_argument("--in", dest="inn", type=dur)
+    a.add_argument("--at", help="HH:MM today/tomorrow, or 'YYYY-MM-DD HH:MM'"); a.add_argument("--every", type=dur); a.add_argument("--action")
+    sub.add_parser("list"); c = sub.add_parser("cancel"); c.add_argument("id", type=int)
+    sub.add_parser("watch"); sub.add_parser("stats"); sub.add_parser("health"); sub.add_parser("config")
+    o = ap.parse_args()
+
+    def call(path, method="GET"):
+        rq = urllib.request.Request(o.url + path, method=method, data=b"" if method == "POST" else None)
+        if o.token: rq.add_header("Authorization", "Bearer " + o.token)
+        try:
+            with urllib.request.urlopen(rq, timeout=10) as r: return json.load(r)
+        except urllib.error.HTTPError as e:
+            msg = json.loads(e.read() or b"{}").get("error", e.reason); sys.exit(f"alarmctl: {e.code} {msg}")
+        except urllib.error.URLError as e: sys.exit(f"alarmctl: cannot reach {o.url} ({e.reason})")
+
+    if o.cmd == "add":
+        q = {"label": o.label}
+        if o.inn is not None: q["in"] = o.inn
+        elif o.at:
+            now = datetime.datetime.now()
+            try: t = datetime.datetime.strptime(o.at, "%Y-%m-%d %H:%M")
+            except ValueError:
+                h, m = map(int, o.at.split(":")); t = now.replace(hour=h, minute=m, second=0, microsecond=0)
+                if t <= now: t += datetime.timedelta(days=1)
+            q["at"] = int(t.timestamp() * 1000)
+        else: sys.exit("alarmctl: give --in or --at")
+        if o.every: q["every"] = o.every
+        if o.action: q["action"] = o.action
+        j = call("/api/alarms?" + urllib.parse.urlencode(q), "POST")
+        print(f"alarm {j['id']} set for {datetime.datetime.fromtimestamp(j['due_ms']/1000):%Y-%m-%d %H:%M:%S}" + (f", repeating every {j['every_s']:g}s" if j["every_s"] else ""))
+    elif o.cmd == "list":
+        j = call("/api/alarms"); now = j["now_ms"]
+        print(f"{'ID':>6}  {'IN':>10}  {'REPEAT':>8}  {'ACTION':<8} LABEL")
+        for x in j["alarms"]:
+            s = max(0, (x["due_ms"] - now) // 1000)
+            print(f"{x['id']:>6}  {s//3600:>3}h{s%3600//60:02d}m{s%60:02d}s  {('%gs' % x['every_s']) if x['every_s'] else '-':>8}  {x['action']:<8} {x['label']}")
+        if j["count"] > j["real"]: print(f"({j['count'] - j['real']} synthetic load-test alarms not shown)")
+    elif o.cmd == "cancel": call(f"/api/cancel?id={o.id}", "POST"); print("cancelled")
+    elif o.cmd in ("stats", "health", "config"):
+        print(json.dumps(call({"stats": "/api/stats", "health": "/api/health", "config": "/api/config"}[o.cmd]), indent=2))
+    elif o.cmd == "watch":
+        rq = urllib.request.Request(o.url + "/events")
+        if o.token: rq.add_header("Authorization", "Bearer " + o.token)
+        try:
+            with urllib.request.urlopen(rq) as r:
+                for line in r:
+                    if line.startswith(b"data: "):
+                        e = json.loads(line[6:]); print(f"{datetime.datetime.fromtimestamp(e['fired_ms']/1000):%H:%M:%S}  RING  {e['label']}  ({e['late_us']} us late)", flush=True)
+        except KeyboardInterrupt: pass
+
+if __name__ == "__main__": main()

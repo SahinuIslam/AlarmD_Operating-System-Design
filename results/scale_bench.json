@@ -1,0 +1,48 @@
+{
+ "cpus": 2,
+ "clients": 32,
+ "results": [
+  {
+   "workload": "get",
+   "threads": 1,
+   "rps": 53302.0,
+   "p99_ms": 1.124,
+   "speedup": 1.0
+  },
+  {
+   "workload": "get",
+   "threads": 2,
+   "rps": 56222.0,
+   "p99_ms": 1.479,
+   "speedup": 1.0547821845334133
+  },
+  {
+   "workload": "get",
+   "threads": 4,
+   "rps": 59398.0,
+   "p99_ms": 1.872,
+   "speedup": 1.1143671907245507
+  },
+  {
+   "workload": "post",
+   "threads": 1,
+   "rps": 48377.0,
+   "p99_ms": 1.271,
+   "speedup": 1.0
+  },
+  {
+   "workload": "post",
+   "threads": 2,
+   "rps": 50930.0,
+   "p99_ms": 1.751,
+   "speedup": 1.0527730119684975
+  },
+  {
+   "workload": "post",
+   "threads": 4,
+   "rps": 57561.0,
+   "p99_ms": 1.889,
+   "speedup": 1.1898422804225148
+  }
+ ]
+}

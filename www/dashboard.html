@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server Optimization Dashboard</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1b1f24; --muted:#667085; --line:#e4e7ec; --grid:#eceff3;
+  --c1:#2563eb; --c2:#0d9488; --c3:#d97706; --c4:#7c3aed; --bad:#dc2626; --good:#16a34a;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1318; --panel:#171c23; --ink:#e7eaee; --muted:#98a2b3; --line:#2a313b; --grid:#222932;
+    --c1:#60a5fa; --c2:#2dd4bf; --c3:#fbbf24; --c4:#a78bfa;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1318; --panel:#171c23; --ink:#e7eaee; --muted:#98a2b3; --line:#2a313b; --grid:#222932;
+  --c1:#60a5fa; --c2:#2dd4bf; --c3:#fbbf24; --c4:#a78bfa;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:17px;margin:0;font-weight:650}
+.sub{color:var(--muted);font-size:12.5px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line);border-radius:99px;font-size:12.5px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.dot.ok{background:var(--good)}
+nav{display:flex;gap:4px;padding:10px 16px 0}
+nav button{font:inherit;border:1px solid var(--line);border-bottom:none;background:transparent;color:var(--muted);padding:7px 14px;border-radius:8px 8px 0 0;cursor:pointer}
+nav button[aria-selected="true"]{background:var(--panel);color:var(--ink);font-weight:600}
+main{padding:0 16px 24px}
+.tab{display:none;background:var(--panel);border:1px solid var(--line);border-radius:0 10px 10px 10px;padding:16px;margin-top:-1px}
+.tab.on{display:block}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card .k{color:var(--muted);font-size:12px}
+.card .v{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+.card .u{font-size:12px;color:var(--muted);font-weight:400}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.box{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.box h3{margin:0 0 2px;font-size:13.5px}
+.box p{margin:0 0 8px;color:var(--muted);font-size:12px}
+canvas{width:100%;height:210px;display:block}
+canvas.tall{height:auto}
+.empty{color:var(--muted);padding:26px 4px;text-align:center;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+select,input[type=file]{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+label{color:var(--muted);font-size:12.5px}
+.note{color:var(--muted);font-size:12.5px;margin-top:12px}
+code{background:var(--grid);padding:1px 5px;border-radius:4px;font-size:12.5px}
+@media (max-width:520px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Web server optimization dashboard</h1>
+    <div class="sub">v6_hybrid &middot; multi-process &times; multi-thread epoll server &middot; live counters + benchmark results</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <span class="pill"><span id="dot" class="dot"></span><span id="conn">connecting&hellip;</span></span>
+    <span class="pill" id="topo">&ndash;</span>
+    <span class="pill" id="uptime">&ndash;</span>
+  </div>
+</header>
+
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-tab="live">Live server</button>
+  <button role="tab" aria-selected="false" data-tab="results">Benchmark results</button>
+  <button role="tab" aria-selected="false" data-tab="how">How to read this</button>
+</nav>
+
+<main>
+<section id="live" class="tab on">
+  <div class="cards">
+    <div class="card"><div class="k">Requests / second</div><div class="v" id="c_rps">0</div></div>
+    <div class="card"><div class="k">Throughput</div><div class="v"><span id="c_mbps">0</span> <span class="u">MB/s</span></div></div>
+    <div class="card"><div class="k">Active connections</div><div class="v" id="c_conns">0</div></div>
+    <div class="card"><div class="k">Syscalls / request</div><div class="v" id="c_sc">&ndash;</div></div>
+    <div class="card"><div class="k">Context switches / s</div><div class="v" id="c_cs">0</div></div>
+    <div class="card"><div class="k">Timeouts (hdr / idle)</div><div class="v" id="c_to">0 / 0</div></div>
+    <div class="card"><div class="k">Worker respawns</div><div class="v" id="c_rs">0</div></div>
+    <div class="card"><div class="k">Total requests</div><div class="v" id="c_tot">0</div></div>
+  </div>
+  <div class="grid">
+    <div class="box"><h3>Requests per second</h3><p>Last 60 s. Higher is better.</p><canvas id="ch_rps"></canvas></div>
+    <div class="box"><h3>Syscalls per request</h3><p>Fewer system calls per request = less kernel overhead.</p><canvas id="ch_sc"></canvas></div>
+    <div class="box"><h3>Active connections</h3><p>Connections currently open on the server.</p><canvas id="ch_conn"></canvas></div>
+    <div class="box"><h3>Context switches per second</h3><p>Voluntary (waiting) vs involuntary (preempted).</p><canvas id="ch_cs"></canvas></div>
+    <div class="box"><h3>Requests handled per worker process</h3><p>Even bars mean the kernel spreads load well across processes.</p><canvas id="ch_proc" class="tall"></canvas></div>
+    <div class="box"><h3>Syscall mix (cumulative)</h3><p>Where the server spends its system calls.</p><canvas id="ch_mix" class="tall"></canvas></div>
+  </div>
+  <p class="note">Generate traffic in another terminal, e.g. <code>./bin/loadgen -c 100 -d 30 -k -u /1k.html -p 8080</code>, or run <code>make demo</code>.
+  Counters are published by the server every 0.5 s and polled here every second from <code>/__stats</code>.</p>
+</section>
+
+<section id="results" class="tab">
+  <div class="row">
+    <label>Load result CSV files (optional if served by the server):</label>
+    <input id="files" type="file" accept=".csv" multiple>
+    <span class="sub" id="loadmsg"></span>
+  </div>
+
+  <div class="box" style="margin-bottom:14px">
+    <h3>1. All versions compared</h3>
+    <p>Same workload for every version, mean of repeated runs (error bars = standard deviation).</p>
+    <div class="row">
+      <label>File <select id="s_file"></select></label>
+      <label>Connections <select id="s_conns"></select></label>
+      <label>Metric <select id="s_metric">
+        <option value="rps">Requests / second (higher is better)</option>
+        <option value="p99_ms">p99 latency, ms (lower is better)</option>
+        <option value="avg_ms">Average latency, ms (lower is better)</option>
+        <option value="mbps">Throughput MB/s (higher is better)</option></select></label>
+    </div>
+    <canvas id="r_bench" class="tall"></canvas>
+  </div>
+
+  <div class="grid">
+    <div class="box"><h3>2. Optimization ablation</h3><p>v4 &rarr; v5: each step adds one optimization. &times;N = speed-up over the baseline.</p><canvas id="r_abl" class="tall"></canvas></div>
+    <div class="box"><h3>3. Processes &times; threads</h3><p>v6 throughput for each worker layout (keep-alive, small file).</p><canvas id="r_scale" class="tall"></canvas></div>
+    <div class="box"><h3>4. Syscalls per request</h3><p>Measured with the server's built-in counters.</p><canvas id="r_sys" class="tall"></canvas></div>
+  </div>
+  <p class="note" id="resnote"></p>
+</section>
+
+<section id="how" class="tab">
+  <h3 style="margin-top:0">What each part shows</h3>
+  <p><b>Live server</b> reads <code>/__stats</code> once a second. The server counts every
+  <code>accept4</code>, <code>read</code>, <code>send/writev/sendfile</code> and <code>epoll_wait</code> call and every context switch
+  per thread, so you can show how few system calls one request needs without <code>strace</code> or <code>perf</code>.</p>
+  <p><b>Benchmark results</b> reads the CSV files written by <code>make bench</code>, <code>make ablation</code>, <code>make scaling</code> and
+  <code>make syscalls</code>. <code>make demo</code> copies them into <code>www/results/</code> so this page finds them automatically.</p>
+  <ul>
+    <li><b>v1</b> fork per connection &rarr; <b>v2</b> thread per connection &rarr; <b>v3</b> thread pool &rarr; <b>v4</b> epoll &rarr; <b>v5</b> tuned &rarr; <b>v6</b> processes &times; threads.</li>
+    <li>Ablation: sendfile, SO_REUSEPORT, keep-alive, RAM cache + writev, TCP_NODELAY and CPU pinning are added one at a time.</li>
+    <li>Keep-alive and the cache remove the most work per request: no new connection, no <code>open</code>/<code>close</code>.</li>
+    <li>Scaling needs real cores. On a machine with fewer than 4 cores the bars will look flat; say so in the report.</li>
+  </ul>
+</section>
+</main>
+
+<script>
+"use strict";
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = (n, d=0) => Number.isFinite(n) ? n.toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:d}) : "–";
+const short = n => n>=1e6 ? (n/1e6).toFixed(1)+"M" : n>=1e3 ? (n/1e3).toFixed(n>=1e4?0:1)+"k" : String(Math.round(n*100)/100);
+
+function setup(c, h){
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth;
+  const H = h || c.clientHeight;
+  c.width = Math.max(1, Math.round(w*dpr)); c.height = Math.round(H*dpr);
+  if (h) c.style.height = H+"px";
+  const g = c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0);
+  g.font = "12px system-ui,sans-serif";
+  return {g, w, h:H};
+}
+
+/* line chart: series = [{label,color,data:[]}] */
+function lineChart(c, series, unit){
+  const {g,w,h} = setup(c);
+  const L=46,R=10,T=10,B=22, pw=w-L-R, ph=h-T-B;
+  g.clearRect(0,0,w,h);
+  const n = Math.max(...series.map(s=>s.data.length), 2);
+  let max = 0; series.forEach(s=>s.data.forEach(v=>{ if(v>max) max=v; }));
+  max = niceMax(max);
+  g.strokeStyle = css("--grid"); g.fillStyle = css("--muted"); g.lineWidth = 1; g.textAlign="right";
+  for(let i=0;i<=4;i++){
+    const y = T+ph-ph*i/4;
+    g.beginPath(); g.moveTo(L,y); g.lineTo(w-R,y); g.stroke();
+    g.fillText(short(max*i/4), L-6, y+4);
+  }
+  g.textAlign="left"; g.fillText("60 s ago", L, h-6); g.textAlign="right"; g.fillText("now"+(unit?" ("+unit+")":""), w-R, h-6);
+  series.forEach(s=>{
+    g.strokeStyle = s.color; g.lineWidth = 2; g.beginPath();
+    s.data.forEach((v,i)=>{
+      const x = L + pw*(i/(60-1)) + (pw*(1-(s.data.length-1)/59)) * 0;   /* newest at right */
+      const xx = L + pw - pw*((s.data.length-1-i)/59);
+      const y = T+ph-ph*(v/max);
+      i? g.lineTo(xx,y) : g.moveTo(xx,y);
+    });
+    g.stroke();
+  });
+  if (series.length>1){
+    let x=L+4; g.textAlign="left";
+    series.forEach(s=>{ g.fillStyle=s.color; g.fillRect(x,T+2,10,10); g.fillStyle=css("--ink"); g.fillText(s.label,x+14,T+11); x+=g.measureText(s.label).width+30; });
+  }
+}
+function niceMax(m){
+  if(m<=0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(m))), f = m/p;
+  return (f<=1?1:f<=2?2:f<=5?5:10)*p;
+}
+
+/* horizontal bar chart: items=[{label,value,err?,note?,color?}] */
+function barChart(c, items, opts){
+  opts = opts||{};
+  const rowH = 30, labelW = Math.min(190, Math.max(90, Math.max(...items.map(i=>i.label.length))*6.6));
+  const {g,w,h} = setup(c, items.length*rowH+14);
+  g.clearRect(0,0,w,h);
+  const txt = it => (opts.fmt?opts.fmt(it.value):short(it.value)) + (it.note?"  "+it.note:"");
+  const R = Math.min(w*0.45, Math.max(...items.map(it=>g.measureText(txt(it)).width)) + 14);
+  const L=labelW+8, pw=Math.max(40, w-L-R);
+  let max = Math.max(...items.map(i=>i.value+(i.err||0)), 1e-9);
+  max *= 1.04;
+  items.forEach((it,i)=>{
+    const y = 6+i*rowH, bh = rowH-10;
+    g.fillStyle = css("--ink"); g.textAlign="right"; g.fillText(it.label, labelW, y+bh/2+4);
+    const bw = Math.max(1, pw*it.value/max);
+    g.fillStyle = it.color || css("--c1");
+    g.beginPath(); (g.roundRect ? g.roundRect(L,y,bw,bh,3) : g.rect(L,y,bw,bh)); g.fill();
+    if (it.err){
+      const x1 = L+pw*Math.max(0,it.value-it.err)/max, x2 = L+pw*(it.value+it.err)/max, ym=y+bh/2;
+      g.strokeStyle = css("--ink"); g.lineWidth=1; g.beginPath();
+      g.moveTo(x1,ym); g.lineTo(x2,ym); g.moveTo(x1,ym-4); g.lineTo(x1,ym+4); g.moveTo(x2,ym-4); g.lineTo(x2,ym+4); g.stroke();
+    }
+    g.fillStyle = css("--muted"); g.textAlign="left";
+    g.fillText(txt(it), Math.min(L+bw+(it.err?pw*it.err/max:0)+6, w-R+6), y+bh/2+4);
+  });
+}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected", x===b));
+  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.id===b.dataset.tab));
+  if (b.dataset.tab==="results") renderResults();
+  drawLive();
+}));
+
+/* ---------- live view ---------- */
+const H = {rps:[], sc:[], conn:[], vcs:[], ics:[]};
+let prev = null, last = null, failures = 0;
+const push = (a,v)=>{ a.push(v); if(a.length>60) a.shift(); };
+const sum = o => Object.values(o).reduce((a,b)=>a+b,0);
+
+async function poll(){
+  try{
+    const r = await fetch("/__stats", {cache:"no-store"});
+    const s = await r.json();
+    failures = 0; last = s;
+    $("dot").className = "dot ok"; $("conn").textContent = "connected";
+    $("topo").textContent = s.procs+" process"+(s.procs>1?"es":"")+" × "+s.threads_per_proc+" thread"+(s.threads_per_proc>1?"s":"");
+    $("uptime").textContent = "up "+s.uptime_s+" s";
+    const now = performance.now();
+    if (prev){
+      const dt = (now-prev.t)/1000, d = k => s[k]-prev.s[k];
+      const dreq = d("requests"), dsc = sum(s.syscalls)-sum(prev.s.syscalls);
+      const rps = dreq/dt;
+      push(H.rps, rps); push(H.conn, s.active_conns);
+      /* ignore near-idle seconds: the dashboard's own /__stats polling would dominate the ratio */
+      const busy = dreq >= 50;
+      push(H.sc, busy ? dsc/dreq : (H.sc.length?H.sc[H.sc.length-1]:0));
+      push(H.vcs, (s.ctx_switches.voluntary-prev.s.ctx_switches.voluntary)/dt);
+      push(H.ics, (s.ctx_switches.involuntary-prev.s.ctx_switches.involuntary)/dt);
+      $("c_rps").textContent = fmt(rps);
+      $("c_mbps").textContent = fmt(d("bytes")/dt/1048576,1);
+      $("c_sc").textContent = busy ? fmt(dsc/dreq,2) : "idle";
+      $("c_cs").textContent = fmt(H.vcs[H.vcs.length-1]+H.ics[H.ics.length-1]);
+    }
+    $("c_conns").textContent = fmt(s.active_conns);
+    $("c_to").textContent = s.timeouts.header+" / "+s.timeouts.idle;
+    $("c_rs").textContent = s.respawns; $("c_tot").textContent = fmt(s.requests);
+    prev = {t:now, s};
+    drawLive();
+  }catch(e){
+    failures++;
+    $("dot").className = "dot"; $("conn").textContent = "no server on this page's address";
+  }
+}
+function drawLive(){
+  if (!$("live").classList.contains("on")) return;
+  lineChart($("ch_rps"), [{label:"req/s", color:css("--c1"), data:H.rps}]);
+  lineChart($("ch_sc"),  [{label:"syscalls/req", color:css("--c2"), data:H.sc}]);
+  lineChart($("ch_conn"),[{label:"connections", color:css("--c3"), data:H.conn}]);
+  lineChart($("ch_cs"),  [{label:"voluntary", color:css("--c4"), data:H.vcs},{label:"involuntary", color:css("--c3"), data:H.ics}]);
+  if (last){
+    barChart($("ch_proc"), last.requests_per_process.map((v,i)=>({label:"process "+i, value:v, color:css("--c1")})));
+    const m = last.syscalls;
+    barChart($("ch_mix"), [["accept4",m.accept4],["read",m.read],["send / writev / sendfile",m.send_writev_sendfile],["epoll_wait",m.epoll_wait]]
+      .map(([l,v],i)=>({label:l,value:v,color:[css("--c3"),css("--c2"),css("--c1"),css("--c4")][i]})));
+  }
+}
+
+/* ---------- results view ---------- */
+const DATA = {};   /* name -> array of row objects */
+const NAMES = ["bench","ablation","scaling","syscalls"];
+
+function parseCSV(text){
+  const rows=[]; let row=[], cur="", q=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(q){ if(ch==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
+    else if(ch==='"') q=true;
+    else if(ch===','){ row.push(cur); cur=""; }
+    else if(ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=""; }
+    else if(ch!=='\r') cur+=ch;
+  }
+  if(cur!==""||row.length){ row.push(cur); rows.push(row); }
+  const head = rows.shift()||[];
+  return rows.filter(r=>r.length===head.length).map(r=>Object.fromEntries(head.map((k,i)=>[k, isNaN(+r[i])||r[i]===""? r[i] : +r[i]])));
+}
+const mean = a => a.reduce((x,y)=>x+y,0)/a.length;
+const sd = a => a.length<2 ? 0 : Math.sqrt(mean(a.map(v=>(v-mean(a))**2))*a.length/(a.length-1));
+function groupBy(rows, keyFn){ const m = new Map(); rows.forEach(r=>{ const k=keyFn(r); if(!m.has(k)) m.set(k,[]); m.get(k).push(r); }); return m; }
+
+async function loadServerCSVs(){
+  for (const n of NAMES){
+    if (DATA[n]) continue;
+    try{
+      const r = await fetch("/results/"+n+".csv", {cache:"no-store"});
+      if (r.ok){ const t = await r.text(); if (t.startsWith("version")||t.startsWith("step")||t.startsWith("procs")||t.startsWith("config")) DATA[n]=parseCSV(t); }
+    }catch(e){}
+  }
+}
+$("files").addEventListener("change", async ev=>{
+  let got=[];
+  for (const f of ev.target.files){
+    const n = f.name.replace(/\.csv$/,"");
+    if (NAMES.includes(n)){ DATA[n]=parseCSV(await f.text()); got.push(n); }
+  }
+  $("loadmsg").textContent = got.length ? "loaded: "+got.join(", ") : "expected bench.csv, ablation.csv, scaling.csv or syscalls.csv";
+  renderResults(true);
+});
+
+function placeholder(c, msg){
+  const {g,w,h} = setup(c, 70); g.clearRect(0,0,w,h);
+  g.fillStyle = css("--muted"); g.textAlign="center"; g.fillText(msg, w/2, 40);
+}
+const ORDER = ["v1_fork","v2_thread","v3_pool","v4_epoll","v5_optimized","v5_optimized+keepalive","v6_hybrid","v6_hybrid+keepalive"];
+const PAL = () => [css("--c1"),css("--c2"),css("--c3"),css("--c4")];
+
+async function renderResults(skipLoad){
+  if (!skipLoad) await loadServerCSVs();
+  const found = NAMES.filter(n=>DATA[n]);
+  $("resnote").textContent = found.length ? "Loaded: "+found.join(", ")+"." : "No result files found yet. Run make bench / ablation / scaling / syscalls, then make demo (or load the CSV files above).";
+
+  /* 1. bench */
+  const b = DATA.bench;
+  if (b && b.length){
+    const files = [...new Set(b.map(r=>r.file))], conns = [...new Set(b.map(r=>r.conns))].sort((x,y)=>x-y);
+    const fill = (sel, vals, def)=>{ if (sel.options.length!==vals.length){ sel.innerHTML = vals.map(v=>`<option>${v}</option>`).join(""); sel.value = def; } };
+    fill($("s_file"), files, files.includes("1k.html")?"1k.html":files[0]);
+    fill($("s_conns"), conns, conns.includes(100)?100:conns[conns.length-1]);
+    const f=$("s_file").value, cn=+$("s_conns").value, met=$("s_metric").value;
+    const g = groupBy(b.filter(r=>r.file===f && r.conns===cn), r=>r.version);
+    const names = [...g.keys()].sort((x,y)=>(ORDER.indexOf(x)+99)%99-(ORDER.indexOf(y)+99)%99);
+    const items = names.map(k=>{ const v=g.get(k).map(r=>r[met]); return {label:k, value:mean(v), err:sd(v),
+      color: k.startsWith("v6")?css("--c2"):k.startsWith("v5")?css("--c3"):css("--c1")}; });
+    const base = items.length? items[0].value : 1;
+    if (met==="rps"||met==="mbps") items.forEach(it=>{ if (base>0) it.note = "×"+(it.value/base).toFixed(1); });
+    barChart($("r_bench"), items, {fmt:v=>fmt(v, met==="rps"?0:2)});
+  } else placeholder($("r_bench"), "No bench.csv yet – run make bench");
+
+  /* 2. ablation */
+  const a = DATA.ablation;
+  if (a && a.length){
+    const g = groupBy(a, r=>r.step); const keys=[...g.keys()];
+    const base = mean(g.get(keys[0]).map(r=>r.rps));
+    barChart($("r_abl"), keys.map((k,i)=>{ const v=g.get(k).map(r=>r.rps);
+      return {label:k.replace(/^\d+_/,""), value:mean(v), err:sd(v), note:"×"+(mean(v)/base).toFixed(1), color:i? css("--c2"):css("--c1")}; }), {fmt:v=>fmt(v)});
+  } else placeholder($("r_abl"), "No ablation.csv yet – run make ablation");
+
+  /* 3. scaling */
+  const s = DATA.scaling;
+  if (s && s.length){
+    const g = groupBy(s, r=>r.procs+"p × "+r.threads+"t");
+    const items = [...g.entries()].map(([k,rows])=>({label:k, total:rows[0].total_workers, value:mean(rows.map(r=>r.rps)), err:sd(rows.map(r=>r.rps)), color:css("--c4")}))
+      .sort((x,y)=>x.total-y.total || x.label.localeCompare(y.label));
+    items.forEach(it=>it.note = it.total+" worker"+(it.total>1?"s":""));
+    barChart($("r_scale"), items, {fmt:v=>fmt(v)});
+  } else placeholder($("r_scale"), "No scaling.csv yet – run make scaling");
+
+  /* 4. syscalls */
+  const y = DATA.syscalls;
+  if (y && y.length){
+    barChart($("r_sys"), y.map(r=>({label:(r.config.startsWith("keepalive ON")?"keep-alive ON":"keep-alive OFF")+" "+r.url, value:r.syscalls_per_req,
+      color:r.config.startsWith("keepalive ON")?css("--c2"):css("--c3")})), {fmt:v=>v.toFixed(2)});
+  } else placeholder($("r_sys"), "No syscalls.csv yet – run make syscalls");
+}
+["s_file","s_conns","s_metric"].forEach(id=>$(id).addEventListener("change",()=>renderResults(true)));
+window.addEventListener("resize", ()=>{ drawLive(); if ($("results").classList.contains("on")) renderResults(true); });
+
+poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>

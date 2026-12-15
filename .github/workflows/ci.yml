@@ -1,0 +1,22 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (warnings are errors)
+        run: gcc -O2 -Wall -Wextra -Werror -pthread -o bin/alarmd src/alarmd.c || (mkdir -p bin && gcc -O2 -Wall -Wextra -Werror -pthread -o bin/alarmd src/alarmd.c)
+      - name: Behaviour + durability tests
+        run: python3 bench/test_alarmd.py
+      - name: Sanitizers (ASan + UBSan)
+        run: |
+          gcc -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer -pthread -o /tmp/alarmd_asan src/alarmd.c
+          ALARMD_BIN=/tmp/alarmd_asan ALARMD_LOG=/tmp/asan.log python3 bench/test_alarmd.py
+          ! grep -E "ERROR|runtime error" /tmp/asan.log
+      - name: Thread sanitizer (data races)
+        run: |
+          gcc -g -O1 -fsanitize=thread -pthread -o /tmp/alarmd_tsan src/alarmd.c
+          ONLY=v2 ALARMD_BIN=/tmp/alarmd_tsan TSAN_OPTIONS="log_path=/tmp/tsan_rep" python3 bench/test_alarmd.py
+          ONLY=mt ALARMD_BIN=/tmp/alarmd_tsan TSAN_OPTIONS="log_path=/tmp/tsan_rep" python3 bench/test_alarmd.py
+          ! ls /tmp/tsan_rep*

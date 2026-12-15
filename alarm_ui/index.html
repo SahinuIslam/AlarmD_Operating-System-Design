@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlarmD</title>
+<style>
+:root{--bg:#f3f4f8;--panel:#fff;--ink:#16191f;--muted:#667085;--line:#e3e6ec;--accent:#4f46e5;--accent2:#0ea5e9;--good:#16a34a;--bad:#dc2626;--warn:#d97706;--shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.05)}
+:root[data-theme="dark"]{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b98a9;--line:#273041;--accent:#818cf8;--accent2:#38bdf8;--shadow:none}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b98a9;--line:#273041;--accent:#818cf8;--accent2:#38bdf8;--shadow:none}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;color:#fff;font-size:18px}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--muted);background:var(--panel)}
+.pill.ok{color:var(--good)}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.clock{font-size:60px;font-weight:300;letter-spacing:1px;font-variant-numeric:tabular-nums;line-height:1}
+.date{color:var(--muted)}
+.next{text-align:right}.next b{font-size:22px;font-variant-numeric:tabular-nums}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+nav button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:10px 16px;color:var(--muted);font-weight:600}
+nav button.on{color:var(--accent);border-color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+h2{font-size:12.5px;margin:0 0 10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,input,select{font:inherit}
+button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 14px;border-radius:10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;font-weight:600}
+button.small{padding:3px 10px;font-size:13px}
+input,select{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px;border-radius:10px}
+input[type=text]{flex:1;min-width:150px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+li:first-child{border-top:none}
+.count{font-variant-numeric:tabular-nums;font-size:20px;font-weight:600}
+.lbl{font-weight:600}.sub{color:var(--muted);font-size:13px}
+.tag{font-size:11.5px;border-radius:6px;padding:1px 7px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);margin-left:6px}
+.empty{color:var(--muted);padding:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:12.5px}
+canvas{width:100%;display:block}
+.hide{display:none}
+#ring{position:fixed;inset:0;background:rgba(15,23,42,.88);display:none;align-items:center;justify-content:center;z-index:9;padding:20px}
+#ring.on{display:flex}
+#ring .box{background:var(--panel);border-radius:22px;padding:30px 26px;text-align:center;max-width:420px;width:100%;animation:pulse 1s infinite}
+#ring .bell{font-size:64px}#ring h3{font-size:28px;margin:6px 0}
+@keyframes pulse{50%{transform:scale(1.03)}}
+.note{color:var(--muted);font-size:13px;margin-top:8px}
+a{color:var(--accent)}
+@media (max-width:560px){.clock{font-size:44px}.next{text-align:left}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><div class="logo">&#9200;</div>AlarmD</div>
+    <div class="pills"><span class="pill" id="p_eng">engine</span><span class="pill" id="p_dur">durability</span><span class="pill" id="p_auth"></span>
+      <button class="small" id="theme" title="Toggle dark mode">Theme</button></div>
+  </header>
+  <div class="hero">
+    <div><div class="clock" id="clock">--:--:--</div><div class="date" id="date"></div></div>
+    <div class="next"><div class="sub">next alarm in</div><b id="nextin">&mdash;</b></div>
+  </div>
+  <nav><button data-tab="alarms" class="on">Alarms</button><button data-tab="jobs">Jobs</button><button data-tab="timeline">Timeline</button><button data-tab="insights">Insights</button></nav>
+
+  <section id="tab-alarms">
+    <div class="card">
+      <h2>New alarm</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input type="text" id="label" placeholder="What is it for? (e.g. Tea is ready)" maxlength="60">
+        <select id="action" title="What the server runs when it rings"></select>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <button data-in="10">10 sec</button><button data-in="60">1 min</button><button data-in="300">5 min</button><button data-in="1800">30 min</button>
+        <span class="sub">or at</span><input type="datetime-local" id="when">
+        <span class="sub">repeat</span>
+        <select id="every"><option value="">once</option><option value="10">every 10 s</option><option value="60">every minute</option><option value="3600">every hour</option><option value="86400">every day</option><option value="604800">every week</option></select>
+        <button class="primary" id="setat">Set alarm</button>
+      </div>
+      <details style="margin-top:6px"><summary class="sub" style="cursor:pointer">Scheduler options (cron, retries, timeout)</summary>
+        <div class="row" style="margin-top:10px">
+          <input type="text" id="cron" placeholder="cron: */5 * * * *  (min hour day month weekday)" maxlength="47" style="min-width:260px">
+          <label class="sub">retries <input type="number" id="retries" min="0" max="10" value="0" style="width:64px"></label>
+          <label class="sub">backoff s <input type="number" id="backoff" min="1" max="86400" value="2" style="width:74px"></label>
+          <label class="sub">timeout s <input type="number" id="timeout" min="1" max="86400" placeholder="300" style="width:80px"></label>
+        </div>
+        <div class="note">With a cron expression, the alarm repeats on the calendar (the time boxes above are ignored). A failing action is retried after <i>backoff &times; 2<sup>attempt</sup></i> seconds; when retries run out the run is marked <b>dead</b>.</div>
+      </details>
+      <div class="note" id="msg"></div>
+    </div>
+    <div class="card"><h2>Coming up <span class="sub" id="total"></span></h2><ul id="list"></ul></div>
+    <div class="card"><h2>Already rang</h2><ul id="hist"></ul></div>
+  </section>
+
+  <section id="tab-jobs" class="hide">
+    <div class="card"><h2>Job runs</h2>
+      <div class="grid" style="margin-bottom:12px">
+        <div class="stat"><b id="j_run">0</b><span>running now</span></div>
+        <div class="stat"><b id="j_q">0</b><span>waiting for a free slot</span></div>
+        <div class="stat"><b id="j_ok">0</b><span>succeeded</span></div>
+        <div class="stat"><b id="j_fail">0</b><span>failed / timed out</span></div>
+        <div class="stat"><b id="j_retry">0</b><span>retried</span></div>
+        <div class="stat"><b id="j_dead">0</b><span>dead (gave up)</span></div>
+      </div>
+      <ul id="runs"></ul>
+      <div class="note">An alarm with an <b>action</b> starts a separate process; its exit code and output are captured here. Start the server with <code>--on-fire</code> or <code>--action name=command</code>.</div>
+    </div>
+  </section>
+
+  <section id="tab-timeline" class="hide">
+    <div class="card"><h2>Next hour</h2><canvas id="tl" height="170"></canvas>
+      <div class="note">Every dot is a pending alarm; recurring alarms show their repeats (very fast repeaters are shown once). Hover for details.</div></div>
+    <div class="card"><h2>Next 24 hours</h2><canvas id="tl2" height="90"></canvas></div>
+  </section>
+
+  <section id="tab-insights" class="hide">
+    <div class="card"><h2>How efficient is this server?</h2><div id="plain" class="sub" style="margin-bottom:10px"></div>
+      <div class="grid">
+        <div class="stat"><b id="s_pend">0</b><span>alarms waiting</span></div>
+        <div class="stat"><b id="s_wake">0</b><span>timer wake-ups / second</span></div>
+        <div class="stat"><b id="s_cpu">0</b><span>% of one CPU (engine)</span></div>
+        <div class="stat"><b id="s_late">-</b><span>average lateness</span></div>
+        <div class="stat"><b id="s_p99">-</b><span>99th percentile lateness</span></div>
+        <div class="stat"><b id="s_rss">-</b><span>memory (MB)</span></div>
+      </div>
+      <div class="row" style="margin-top:12px"><button id="bulk">Add 100,000 pretend alarms</button><span class="sub">a good design barely notices.</span></div>
+    </div>
+    <div class="card"><h2>How late do alarms ring? (histogram)</h2><canvas id="hist_c" height="150"></canvas></div>
+    <div class="card"><h2>Wake-ups per second (live)</h2><canvas id="spark" height="80"></canvas></div>
+    <div class="card"><h2>Durability (write-ahead log)</h2>
+      <div class="grid">
+        <div class="stat"><b id="w_mode">-</b><span>mode</span></div>
+        <div class="stat"><b id="w_rec">0</b><span>records logged</span></div>
+        <div class="stat"><b id="w_sync">0</b><span>fdatasync calls</span></div>
+        <div class="stat"><b id="w_grp">0</b><span>biggest commit group</span></div>
+        <div class="stat"><b id="w_rec_ms">-</b><span>last recovery (ms)</span></div>
+        <div class="stat"><b id="w_cmp">0</b><span>compactions</span></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="ring"><div class="box"><div class="bell">&#128276;</div><h3 id="ringlbl">Alarm</h3><div class="sub" id="ringsub"></div><br>
+  <div class="row" style="justify-content:center"><button data-snooze="300">Snooze 5 min</button><button data-snooze="600">10 min</button><button class="primary" id="dismiss">Dismiss</button></div></div></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let offset=0,cfg={actions:["default"]},ringing=null,alarms=[];
+const nowMs=()=>Date.now()+offset;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+/* ---------- theme ---------- */
+function applyTheme(t){if(t)document.documentElement.dataset.theme=t;}
+applyTheme(store.get("theme"));
+$("theme").onclick=()=>{const dark=getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()==="#0d1117";const t=dark?"light":"dark";applyTheme(t);store.set("theme",t);draw();};
+
+/* ---------- api (token aware) ---------- */
+function token(){return store.get("alarmd_token")||"";}
+async function api(path,method){
+  const h=token()?{Authorization:"Bearer "+token()}:{};
+  let r=await fetch(path,{method:method||"GET",headers:h});
+  if(r.status===401){
+    const t=prompt("This AlarmD server needs an access token:");
+    if(t){store.set("alarmd_token",t);return api(path,method);}
+  }
+  return r.json();
+}
+
+/* ---------- sound ---------- */
+let audio=null;
+function beep(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();for(let i=0;i<4;i++){const o=audio.createOscillator(),g=audio.createGain();o.type="sine";o.frequency.value=i%2?880:660;o.connect(g);g.connect(audio.destination);const t=audio.currentTime+i*.35;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+.3);o.start(t);o.stop(t+.32);}}catch(e){}}
+document.addEventListener("click",()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume&&audio.resume();}catch(e){}},{once:true});
+
+/* ---------- helpers ---------- */
+function fmt(ms){const s=Math.ceil(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),r=s%60;return (d?d+"d ":"")+(h||d?h+"h ":"")+(h||m||d?m+"m ":"")+r+"s";}
+const lateText=us=>us<1000?Math.round(us)+" µs":(us/1000).toFixed(1)+" ms";
+const everyText=s=>!s?"":s%86400===0?"every "+(s/86400===1?"day":s/86400+" days"):s%3600===0?"every "+(s/3600===1?"hour":s/3600+" h"):s%60===0?"every "+(s/60===1?"minute":s/60+" min"):"every "+s+" s";
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function tick(){
+  const d=new Date(nowMs());
+  $("clock").textContent=d.toLocaleTimeString([], {hour12:false});
+  $("date").textContent=d.toLocaleDateString([], {weekday:"long",year:"numeric",month:"long",day:"numeric"});
+  document.querySelectorAll("[data-due]").forEach(e=>{const ms=+e.dataset.due-nowMs();e.textContent=ms<=0?"now":fmt(ms);});
+  const nx=alarms[0];$("nextin").textContent=nx?fmt(Math.max(0,nx.due_ms-nowMs())):"—";
+}
+
+/* ---------- alarms tab ---------- */
+async function refresh(){
+  try{
+    const j=await api("/api/alarms");if(j.error)return;
+    offset=j.now_ms-Date.now();alarms=j.alarms;
+    $("total").textContent=j.count>j.real?"("+j.count.toLocaleString()+" in total incl. pretend ones)":"";
+    $("list").innerHTML=alarms.length?alarms.map(a=>`<li><div><div class="lbl"><span class="t"></span>${a.every_s?`<span class="tag">&#8635; ${everyText(a.every_s)}</span>`:""}${a.cron?`<span class="tag">cron ${a.cron}</span>`:""}${a.retries?`<span class="tag">retry ${a.attempt}/${a.retries}</span>`:""}${a.action!=="default"?`<span class="tag">&#9881; ${a.action}</span>`:""}</div>
+      <div class="sub">${new Date(a.due_ms).toLocaleString([], {hour12:false})}${a.fired?" · rang "+a.fired+"×":""}</div></div>
+      <div class="row"><span class="count" data-due="${a.due_ms}"></span><button class="small" data-cancel="${a.id}">Cancel</button></div></li>`).join(""):'<li class="empty">No alarms yet. Set one above.</li>';
+    document.querySelectorAll("#list .t").forEach((e,i)=>e.textContent=alarms[i].label);
+    tick();draw();
+  }catch(e){}
+}
+async function add(q){
+  const label=encodeURIComponent($("label").value.trim()||"Alarm");
+  const ev=$("every").value,ac=$("action").value,cr=$("cron").value.trim(),rt=$("retries").value,bo=$("backoff").value,to=$("timeout").value;
+  const j=await api("/api/alarms?"+q+"&label="+label+(cr?"&cron="+encodeURIComponent(cr):(ev?"&every="+ev:""))+(+rt?"&retries="+rt+"&backoff="+(bo||1):"")+(to?"&timeout="+to:"")+(ac&&ac!=="default"?"&action="+encodeURIComponent(ac):""),"POST");
+  $("msg").textContent=j.error?("Could not set the alarm: "+j.error):(cfg.persistent?"Alarm set and saved to disk.":"Alarm set.");
+  refresh();
+}
+document.querySelectorAll("[data-in]").forEach(b=>b.onclick=()=>add("in="+b.dataset.in));
+$("setat").onclick=()=>{const v=$("when").value;if($("cron").value.trim()){add("in=0");return;}if(!v){$("msg").textContent="Pick a date and time first (or use a quick button).";return;}add("at="+new Date(v).getTime());};
+$("list").onclick=async e=>{const id=e.target.dataset.cancel;if(id){await api("/api/cancel?id="+id,"POST");refresh();}};
+$("dismiss").onclick=()=>$("ring").classList.remove("on");
+document.querySelectorAll("[data-snooze]").forEach(b=>b.onclick=async()=>{
+  const label=ringing?ringing.label:"Alarm";
+  await api("/api/alarms?in="+b.dataset.snooze+"&label="+encodeURIComponent(label),"POST");
+  $("ring").classList.remove("on");refresh();});
+$("bulk").onclick=async()=>{$("bulk").disabled=true;await api("/api/bulk?n=100000&start=3600&spread=3600","POST");$("bulk").disabled=false;refresh();};
+
+/* ---------- live events ---------- */
+function connect(){
+  const es=new EventSource("/events"+(token()?"?token="+encodeURIComponent(token()):""));
+  es.onmessage=ev=>{
+    const a=JSON.parse(ev.data);ringing=a;
+    $("ringlbl").textContent=a.label;$("ringsub").textContent="rang "+lateText(a.late_us)+" after the scheduled time";
+    $("ring").classList.add("on");beep();
+    try{if(window.Notification&&Notification.permission==="granted")new Notification("Alarm",{body:a.label});}catch(e){}
+    const li=document.createElement("li");
+    li.innerHTML='<div><div class="lbl"></div><div class="sub"></div></div><span class="sub"></span>';
+    li.querySelector(".lbl").textContent=a.label;li.querySelector(".sub").textContent="rang at "+new Date(a.fired_ms).toLocaleTimeString([], {hour12:false});
+    li.lastChild.textContent=lateText(a.late_us)+" late";$("hist").prepend(li);refresh();
+  };
+}
+if(window.Notification&&Notification.permission==="default")document.addEventListener("click",()=>Notification.requestPermission(),{once:true});
+
+/* ---------- charts ---------- */
+function setup(c){const dpr=window.devicePixelRatio||1,w=c.clientWidth,h=(c._h=c._h||+c.getAttribute("height"));c.style.height=h+'px';c.width=w*dpr;c.height=h*dpr;const x=c.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);return[x,w,h];}
+function timeline(c,horizonMs,labels){
+  const[x,w,h]=setup(c),now=nowMs(),pad=18,line=css("--line"),muted=css("--muted"),acc=css("--accent");
+  x.font="11px system-ui";x.fillStyle=muted;x.strokeStyle=line;
+  const yAx=h-26;x.beginPath();x.moveTo(pad,yAx);x.lineTo(w-pad,yAx);x.stroke();
+  const ticks=6;for(let i=0;i<=ticks;i++){const px=pad+(w-2*pad)*i/ticks;x.beginPath();x.moveTo(px,yAx);x.lineTo(px,yAx+5);x.stroke();
+    const t=new Date(now+horizonMs*i/ticks);x.textAlign=i===0?"left":i===ticks?"right":"center";x.fillText(i?t.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:false}):"now",px,yAx+18);}
+  const pts=[];
+  for(const a of alarms){let d=a.due_ms,n=0;do{if(d-now>horizonMs)break;pts.push({d,a});d+=a.every_s*1000;n++;}while(a.every_s>0&&n<500&&a.every_s*1000>=horizonMs/30);}
+  pts.sort((p,q)=>p.d-q.d);let lastX=-99,row=0;c._pts=[];
+  for(const p of pts){const px=pad+(w-2*pad)*Math.max(0,(p.d-now))/horizonMs;row=px-lastX<10?(row+1)%4:0;lastX=px;
+    const py=yAx-16-row*(h>120?28:12);x.strokeStyle=line;x.beginPath();x.moveTo(px,yAx);x.lineTo(px,py);x.stroke();
+    x.fillStyle=p.a.every_s?css("--accent2"):acc;x.beginPath();x.arc(px,py,5,0,7);x.fill();
+    if(labels&&row<2){x.fillStyle=muted;x.textAlign="left";x.fillText(p.a.label.slice(0,14),px+8,py+4);}c._pts.push({px,py,p});}
+  if(!pts.length){x.fillStyle=muted;x.textAlign="center";x.fillText("nothing scheduled in this window",w/2,h/2-10);}
+  c.onmousemove=e=>{const r=c.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;const f=(c._pts||[]).find(q=>Math.hypot(q.px-mx,q.py-my)<8);
+    c.title=f?f.p.a.label+" — "+new Date(f.p.d).toLocaleString([], {hour12:false}):"";};
+}
+function histogram(c,hist){
+  const[x,w,h]=setup(c),muted=css("--muted"),acc=css("--accent");const n=hist.length,mx=Math.max(1,...hist),bw=(w-30)/n;
+  x.font="10px system-ui";
+  hist.forEach((v,i)=>{const bh=(h-34)*v/mx;x.fillStyle=v?acc:css("--line");x.fillRect(15+i*bw+1,h-22-Math.max(bh,v?2:0),bw-2,Math.max(bh,v?2:1));
+    if(v){x.fillStyle=muted;x.textAlign="center";x.fillText(v>999?(v/1000).toFixed(1)+"k":v,15+i*bw+bw/2,h-26-bh);}
+    if(i%3===0){x.fillStyle=muted;x.textAlign="center";const us=i?Math.pow(2,i):0;x.fillText(us<1000?us+"µs":us<1e6?(us/1000).toFixed(us<1e4?1:0)+"ms":(us/1e6).toFixed(1)+"s",15+i*bw+bw/2,h-8);}});
+}
+const spark=[];
+function sparkline(c){
+  const[x,w,h]=setup(c),mx=Math.max(1,...spark),muted=css("--muted");x.strokeStyle=css("--accent2");x.lineWidth=2;x.beginPath();
+  spark.forEach((v,i)=>{const px=10+(w-20)*i/Math.max(1,59),py=h-14-(h-26)*v/mx;i?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();
+  x.fillStyle=muted;x.font="11px system-ui";x.fillText("max "+Math.round(mx)+"/s",10,12);
+}
+let lastStats=null;
+function draw(){
+  if(!$("tab-timeline").classList.contains("hide")){timeline($("tl"),3600e3,true);timeline($("tl2"),86400e3,false);}
+  if(!$("tab-insights").classList.contains("hide")&&lastStats){histogram($("hist_c"),lastStats.s.hist);sparkline($("spark"));}
+}
+
+/* ---------- insights ---------- */
+let prev=null;
+async function stats(){
+  try{
+    const s=await api("/api/stats"),t=performance.now();if(s.error)return;
+    $("s_pend").textContent=s.pending.toLocaleString();
+    if(prev){const dt=(t-prev.t)/1000,wk=(s.wakeups-prev.s.wakeups)/dt;
+      $("s_wake").textContent=Math.round(wk).toLocaleString();$("s_cpu").textContent=(((s.engine_cpu_s-prev.s.engine_cpu_s)/dt)*100).toFixed(2);
+      spark.push(wk);if(spark.length>60)spark.shift();}
+    $("s_late").textContent=s.lateness.count?lateText(s.lateness.avg_us):"-";$("s_p99").textContent=s.lateness.count?"≤ "+lateText(s.lateness.p99_us):"-";$("s_rss").textContent=s.rss_mb;
+    const names={naive:"checking the clock over and over",heap:"sleeping until the next alarm (thread + min-heap)",timerfd:"one kernel timer in the epoll loop"};
+    $("plain").textContent="Engine: "+names[s.engine]+(s.engine==="naive"?" (every "+s.tick_ms+" ms) — wastes effort even when nothing is due.":" — only wakes when something is actually due.");
+    const w=s.wal;$("w_mode").textContent=s.durability;$("w_rec").textContent=w.records.toLocaleString();$("w_sync").textContent=w.syncs.toLocaleString();
+    $("w_grp").textContent=w.max_group;$("w_rec_ms").textContent=s.durability==="none"?"-":w.recovery_ms;$("w_cmp").textContent=w.compactions;
+    const jb=s.jobs;$("j_run").textContent=jb.running;$("j_q").textContent=jb.queued;$("j_ok").textContent=jb.ok;$("j_fail").textContent=jb.failed+jb.timeout;$("j_retry").textContent=jb.retried;$("j_dead").textContent=jb.dead;
+    prev={t,s};lastStats=prev;draw();
+  }catch(e){}
+}
+
+/* ---------- jobs ---------- */
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function jobs(){
+  try{
+    const j=await api("/api/runs");if(j.error)return;
+    $("runs").innerHTML=j.runs.length?j.runs.map(r=>{
+      const col=r.status==="ok"?"var(--good)":"var(--bad)";
+      const nx=r.next==="retry"?` &middot; retry in ${r.retry_in_s}s`:r.next==="dead"?" &middot; <b>dead</b> (retries exhausted)":"";
+      return `<li style="align-items:flex-start"><div style="min-width:0"><div class="lbl">${esc(r.label)} <span class="tag" style="background:none;border:1px solid ${col};color:${col}">${r.status}${r.status==="ok"?"":" (exit "+r.code+")"}</span><span class="tag">${esc(r.action)}</span><span class="tag">attempt ${r.attempt}</span></div>
+      <div class="sub">${new Date(r.start_ms).toLocaleTimeString([], {hour12:false})} &middot; ${r.dur_ms} ms${nx}</div>
+      ${r.output?`<pre style="margin:6px 0 0;padding:8px 10px;background:var(--bg);border-radius:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.output.trim())}</pre>`:""}</div></li>`;}).join(""):'<li class="empty">No job has run yet. Start the server with an action, then set an alarm.</li>';
+  }catch(e){}
+}
+/* ---------- tabs + boot ---------- */
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  ["alarms","jobs","timeline","insights"].forEach(n=>$("tab-"+n).classList.toggle("hide",n!==b.dataset.tab));draw();});
+async function boot(){
+  try{const h=await (await fetch("/api/health")).json();
+    $("p_auth").textContent=h.auth?"🔒 token required":"open (localhost)";
+    cfg=await api("/api/config");
+    $("p_eng").textContent="engine: "+cfg.engine+(cfg.workers>1?" \u00b7 "+cfg.workers+" workers":"");$("p_dur").textContent=cfg.persistent?"saved to disk ("+cfg.durability+")":"memory only";$("p_dur").classList.toggle("ok",cfg.persistent);
+    $("action").innerHTML=cfg.actions.map(a=>`<option>${a}</option>`).join("");$("action").style.display=cfg.actions.length>1?"":"none";
+  }catch(e){}
+  connect();refresh();stats();jobs();
+}
+setInterval(tick,200);setInterval(refresh,5000);setInterval(stats,2000);setInterval(jobs,2000);window.addEventListener("resize",draw);
+boot();
+</script>
+</body>
+</html>
