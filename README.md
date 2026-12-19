@@ -12,8 +12,9 @@ The optimization at its core: instead of *polling* for due alarms, it keeps them
 
 ## Video
 
-▶️ [Watch the 3-minute demo video](alarmd-demo.mp4).
-*▶️ YouTube Link: https://youtu.be/cFQLZW4VS_g
+▶️ [Watch the 3-minute demo video](alarmd-demo.mp4)       
+<img width="512" height="512" alt="image" src="https://github.com/user-attachments/assets/f6d9e918-c901-4f53-a4ab-b3d17de7e523" />
+ YouTube Link: https://youtu.be/cFQLZW4VS_g
 
 ## Screenshots
 
