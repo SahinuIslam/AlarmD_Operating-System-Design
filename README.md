@@ -158,7 +158,3 @@ alarm_ui/           web app + engine-comparison page      tools/alarmctl   CLI (
 bench/              tests, benchmarks, load generators    docs/            design, diagrams, screenshots
 Dockerfile · .github/workflows/ci.yml · LICENSE (MIT)
 ```
-
-## Honest limitations
-
-Single node, no replication · one mutex around the alarm store limits write scaling beyond a few cores (sharding is the next step) · compaction briefly locks the store · cron uses the server's time zone and has no per-job time zone or DST catch-up · job output is capped at 511 bytes and ASCII-sanitised · IPv4 only · numbers above come from a 2-core container, not dedicated hardware · after a crash a job may run twice (at-least-once), never zero times.
